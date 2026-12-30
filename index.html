@@ -210,6 +210,16 @@ kbd { background: #fff; border: 2px solid var(--line); border-bottom-width: 4px;
 .prevact { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 4px; text-align: center; }
 .prevact .coin { width: 16px; height: 16px; }
 @media (max-width: 720px) { .maps { grid-template-columns: 1fr; } }
+
+/* colocação no placar e na lista do jogo */
+.rk { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 22px; padding: 0 6px; border-radius: 999px; font-size: 13px; font-weight: 900; background: #e7dccb; color: var(--ink); flex: none; }
+.rk1 { background: var(--sun); color: #4a3000; }
+.rk2 { background: #d9e3ea; color: #33505c; }
+.rk3 { background: #f1b98c; color: #6b3510; }
+.board th.pos, .board td.pos { width: 44px; padding-left: 0; padding-right: 0; }
+.board tr.me td:not(.s-ace) { background: rgba(30, 167, 232, 0.08); }
+.rkup .rk, .rkup.rk { animation: rkup 0.8s ease; }
+@keyframes rkup { 0% { transform: scale(1); } 30% { transform: scale(1.35); box-shadow: 0 0 0 4px rgba(255, 201, 60, 0.55); } 100% { transform: scale(1); } }
 </style>
 </head>
 <body>
@@ -401,9 +411,14 @@ const THREE = await import(URL.createObjectURL(new Blob([document.getElementById
    ===================================================================== */
 const R = 0.1;              // raio da bola
 const CUP_R = 0.21;         // raio do buraco
+const CUP_VSLOW = 0.45;      // bem devagar em cima do buraco: cai sempre
+const CUP_FALL_T = 0.14;     // segundos da bola descendo no buraco antes de contar
 // Física da referência convertida para a nossa bola (raio 0,1 aqui = 0,07 lá → escala 1/0,7)
 const WSC = 1 / 0.7;
 const GRAV = 30 * WSC;      // gravidade 30 da referência (≈ 42,9 aqui)
+// buraco de verdade na referência (furo na pista + detector lá dentro): a bola cai se a gravidade a puxa
+// um raio para baixo enquanto cruza a boca. Pelo centro isso dá ≈ 6,1 m/s; de raspão, bem menos.
+const CUP_VMAX = 2 * CUP_R * Math.sqrt(GRAV / (2 * R));
 const HZ = 240;             // passos de física por segundo
 const DT = 1 / HZ;
 const MAXV = 49 * WSC;      // tacada máxima ≈ 49 m/s lá (força 10 500 num passo de 0,005 s, menos perdas)
@@ -624,6 +639,13 @@ function stepBall(b, H, t, ev) {
 }
 /* um passo de física de uma bola. ev(tipo, força) recebe batidas e sons */
 function stepBall1(b, H, t, ev) {
+  if (b.fall > 0) { // caindo dentro do buraco: vai para o centro e desce, depois conta como acertou
+    const cu = H.cup, k = Math.min(1, SDT * 16); b.fall += SDT;
+    b.x += (cu.x - b.x) * k; b.z += (cu.z - b.z) * k; b.y = Math.max(cu.y - R * 1.3, cu.y + R - 0.5 * GRAV * b.fall * b.fall);
+    b.vx *= 1 - k; b.vz *= 1 - k; b.vy = 0;
+    if (b.fall >= CUP_FALL_T) { b.sunk = true; b.fall = 0; b.vx = b.vy = b.vz = 0; if (ev) ev('sink', b.fallV); }
+    return;
+  }
   b.vy -= GRAV * SDT;
   b.x += b.vx * SDT; b.y += b.vy * SDT; b.z += b.vz * SDT;
   if (b.jumpT > 0) b.jumpT -= SDT;
@@ -748,17 +770,27 @@ function stepBall1(b, H, t, ev) {
   }
   const sp2 = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz;
   if (sp2 > VCAP * VCAP) { const f = VCAP / Math.sqrt(sp2); b.vx *= f; b.vy *= f; b.vz *= f; }
-  // buraco
+  // buraco: a bola cai se, no tempo que leva para cruzar a boca, a gravidade a puxa uma altura de
+  // um raio (aí ela bate na parede do outro lado, abaixo da borda, e fica). Pelo centro cai até ~6,1 m/s;
+  // quanto mais de raspão, menor a corda e menor a velocidade que ainda cai. Um pouco rápida demais,
+  // ela pega na borda e desvia; muito rápida, pula a boca.
   const cu = H.cup;
   const cdx = b.x - cu.x, cdz = b.z - cu.z, dh2 = cdx * cdx + cdz * cdz;
   if (dh2 < CUP_R * CUP_R && Math.abs(b.y - (cu.y + R)) < 0.07) {
     const hs = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
-    if (hs < 3.0 * WSC) { b.sunk = true; b.vx = b.vy = b.vz = 0; if (ev) ev('sink', hs); return; }
-    else if (ev && !b._lip) { b._lip = true; ev('lip', hs); }
-  } else if (floor && dh2 < 0.16 && Math.abs(b.y - (cu.y + R)) < 0.1) {
-    const hs = b.vx * b.vx + b.vz * b.vz;
-    if (hs < 4) { const d = Math.sqrt(dh2); b.vx -= cdx / d * 1.6 * SDT; b.vz -= cdz / d * 1.6 * SDT; }
-  } else b._lip = false;
+    if (!b._inCup) {
+      b._inCup = true;
+      let chord = 2 * CUP_R;
+      if (hs > 0.05) { const ux = b.vx / hs, uz = b.vz / hs, d = Math.abs(cdx * uz - cdz * ux); chord = 2 * Math.sqrt(Math.max(0, CUP_R * CUP_R - d * d)); }
+      const vmax = CUP_VMAX * chord / (2 * CUP_R);
+      if (hs < Math.max(vmax, CUP_VSLOW)) { b.fall = SDT; b.fallV = hs; return; }
+      if (hs < vmax * 1.7 + 0.6) { // pegou na borda: desvia para o lado de fora, perde força e dá um saltinho
+        const side = cdx * b.vz - cdz * b.vx > 0 ? 1 : -1, a = side * (0.35 + 0.45 * (1 - chord / (2 * CUP_R))), ca = Math.cos(a), sa = Math.sin(a);
+        const nvx = (b.vx * ca + b.vz * sa) * 0.72, nvz = (-b.vx * sa + b.vz * ca) * 0.72; b.vx = nvx; b.vz = nvz; b.vy = Math.max(b.vy, 0.9);
+        if (ev) ev('lip', hs);
+      } else b.vy = Math.max(b.vy, 0.5); // passou por cima da boca
+    } else if (hs < CUP_VSLOW) { b.fall = SDT; b.fallV = hs; return; } // parou em cima do buraco: cai
+  } else b._inCup = false; // sem atração: como na referência, só cai quem passa por cima da boca
   if (b.y < GROUND_Y - 3) b.oob = true;
   if (ev) { if (hit > 0.25) ev('wall', hit); if (bump) ev('bump', bump); if (hit > 0.25 || bump) b.wallHits++; }
   // parada
@@ -3800,14 +3832,14 @@ function renderHud() {
   setHtml('hudTimer', tm); $('hudTimer').classList.toggle('warn', left < 20);
   let ph = '';
   const parUpto = k => { let s = 0; for (let j = 0; j < k; j++) s += HOLES[g.holes[j]].par; return s; };
-  g.players.forEach((p, i) => {
-    const doneHoles = g.phase === 'holeEnd' ? g.hole + 1 : g.hole;
-    let tot = 0; for (let j = 0; j < doneHoles; j++) tot += p.sc[j] || 0;
-    const rel = doneHoles ? tot - parUpto(doneHoles) : 0, rs = !doneHoles ? '' : rel === 0 ? 'par' : rel > 0 ? `+${rel}` : `${rel}`;
+  const doneHoles = g.phase === 'holeEnd' ? g.hole + 1 : g.hole;
+  const hr = rankRows(g.players.map((p, i) => { let tot = 0; for (let j = 0; j < doneHoles; j++) tot += p.sc[j] || 0; return {p, i, tot, rel: doneHoles ? tot - parUpto(doneHoles) : 0}; }));
+  hr.forEach(({p, i, rel, pos}) => {
+    const rs = !doneHoles ? '' : rel === 0 ? 'par' : rel > 0 ? `+${rel}` : `${rel}`;
     const st = p.done ? (p.sunk ? `✓ ${p.st}` : `${p.sc[g.hole] ?? ''}`) : `${p.st}`;
-    ph += `<div class="hp${p.done ? ' done' : ''}${i === CV.me ? ' me' : ''}"><span class="dot" style="background:${ballColor(p.look.ball)}"></span><span class="nm">${esc(p.name)}${!p.connected ? ' (caiu)' : ''}</span><span class="st">${st}</span><span class="st" style="min-width:34px;text-align:right">${rs}</span></div>`;
+    ph += `<div data-pi="${i}" class="hp${p.done ? ' done' : ''}${i === CV.me ? ' me' : ''}"><span class="rk rk${Math.min(pos, 4)}">${pos}º</span><span class="dot" style="background:${ballColor(p.look.ball)}"></span><span class="nm">${esc(p.name)}${!p.connected ? ' (caiu)' : ''}</span><span class="st">${st}</span><span class="st" style="min-width:34px;text-align:right">${rs}</span></div>`;
   });
-  setHtml('hudPlayers', ph);
+  if (UI.hudCache.hudPlayers !== ph) flipRows($('hudPlayers'), '[data-pi]', () => setHtml('hudPlayers', ph));
   // força
   const ch = CV.aim.charging; $('powerWrap').classList.toggle('hidden', !ch);
   { const mv = CV.view[CV.me], fu = mv && !mv.sunk ? mv.fuel || 0 : 0; $('fuelWrap').classList.toggle('hidden', !(fu > 0)); if (fu > 0) { $('fuelBar').style.width = fu + '%'; $('fuelWrap').classList.toggle('on', !!mv.jet); } }
@@ -3849,20 +3881,40 @@ function scoreCell(v, par) {
 }
 function boardHtml(g, cur) {
   const hs = g.holes.map(h => HOLES[h]);
-  let h = '<table><tr><th class="nm">Buraco</th>' + hs.map((H, k) => `<th class="${k === cur ? 'cur' : ''}">${H.num}</th>`).join('') + '<th>Total</th><th>±</th></tr>';
-  h += '<tr class="par"><td class="nm">Par</td>' + hs.map((H, k) => `<td class="${k === cur ? 'cur' : ''}">${H.par}</td>`).join('') + `<td>${hs.reduce((s, H) => s + H.par, 0)}</td><td></td></tr>`;
-  const rows = g.players.map((p, i) => ({p, i, tot: totals(p)}));
-  for (const {p, i, tot} of rows) {
-    let parDone = 0; p.sc.forEach((v, k) => { if (v !== null && v !== undefined) parDone += hs[k].par; });
-    const rel = tot - parDone;
-    h += `<tr><td class="nm"><span class="dot" style="display:inline-block;vertical-align:-1px;width:12px;height:12px;border-radius:50%;background:${ballColor(p.look.ball)};margin-right:6px"></span>${esc(p.name)}${i === CV.me ? ' (você)' : ''}</td>` +
+  let h = '<table><tr><th class="pos"></th><th class="nm">Buraco</th>' + hs.map((H, k) => `<th class="${k === cur ? 'cur' : ''}">${H.num}</th>`).join('') + '<th>Total</th><th>±</th></tr>';
+  h += '<tr class="par"><td class="pos"></td><td class="nm">Par</td>' + hs.map((H, k) => `<td class="${k === cur ? 'cur' : ''}">${H.par}</td>`).join('') + `<td>${hs.reduce((s, H) => s + H.par, 0)}</td><td></td></tr>`;
+  const rows = rankRows(g.players.map((p, i) => { const tot = totals(p); let parDone = 0; p.sc.forEach((v, k) => { if (v !== null && v !== undefined) parDone += hs[k].par; }); return {p, i, tot, rel: tot - parDone}; }));
+  for (const {p, i, tot, rel, pos} of rows) {
+    h += `<tr data-pi="${i}"${i === CV.me ? ' class="me"' : ''}><td class="pos"><span class="rk rk${Math.min(pos, 4)}">${pos}º</span></td><td class="nm"><span class="dot" style="display:inline-block;vertical-align:-1px;width:12px;height:12px;border-radius:50%;background:${ballColor(p.look.ball)};margin-right:6px"></span>${esc(p.name)}${i === CV.me ? ' (você)' : ''}</td>` +
       p.sc.map((v, k) => scoreCell(v, hs[k].par).replace('<td', `<td${k === cur ? ' data-c="1"' : ''}`)).join('') + `<td class="tot">${tot}</td><td>${rel === 0 ? 'par' : rel > 0 ? '+' + rel : rel}</td></tr>`;
   }
   return h + '</table>';
 }
+// colocação: menos tacadas em relação ao par fica na frente (empate divide a posição: 1º, 1º, 3º)
+function rankRows(rows) {
+  rows.sort((a, b) => a.rel - b.rel || a.tot - b.tot || a.i - b.i);
+  let pos = 0, last = null;
+  rows.forEach((r, k) => { const key = r.rel + ':' + r.tot; if (key !== last) { pos = k + 1; last = key; } r.pos = pos; });
+  return rows;
+}
+// quando a ordem muda, cada linha desliza do lugar antigo para o novo
+function flipRows(box, sel, update) {
+  const before = new Map(), order0 = [...box.querySelectorAll(sel)].map(e => { before.set(e.dataset.pi, e.getBoundingClientRect().top); return e.dataset.pi; }).join();
+  update();
+  const els = [...box.querySelectorAll(sel)];
+  if (!order0 || els.map(e => e.dataset.pi).join() === order0) return;
+  for (const e of els) {
+    const t0 = before.get(e.dataset.pi); if (t0 === undefined) continue;
+    const d = t0 - e.getBoundingClientRect().top; if (!d) continue;
+    e.style.transition = 'none'; e.style.transform = `translateY(${d}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { e.style.transition = 'transform 0.45s cubic-bezier(0.3, 1.3, 0.5, 1)'; e.style.transform = ''; }));
+    if (d > 0) { e.classList.remove('rkup'); void e.offsetWidth; e.classList.add('rkup'); }
+  }
+}
 function renderBoard() {
   const g = CV.g; if (!g || !g.players[0] || !g.players[0].sc) return;
-  $('boardTable').innerHTML = boardHtml(g, g.hole);
+  const bt = $('boardTable'), bh = boardHtml(g, g.hole);
+  if (bt._h !== bh) flipRows(bt, 'tr[data-pi]', () => { bt.innerHTML = bh; bt._h = bh; });
   $('boardTitle').textContent = g.phase === 'holeEnd' ? `Fim do buraco ${HOLES[g.holes[g.hole]].num}` : 'Placar';
   if (g.phase === 'holeEnd') {
     const s = Math.max(0, Math.ceil((HOLE_END_MS - (performance.now() - CV.phaseLocalAt)) / 1000));
