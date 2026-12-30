@@ -1,21 +1,22 @@
 # Golfinho — minigolfe com os amigos
 
-Minigolfe 3D no navegador para jogar com os amigos: todos jogam o **mesmo buraco ao mesmo tempo**, cada um com a sua bola, e as bolas podem bater umas nas outras. O mapa é a **Ilha do Golfinho**, com 15 buracos (par 45).
+Minigolfe 3D no navegador para jogar com os amigos: todos jogam o **mesmo buraco ao mesmo tempo**, cada um com a sua bola, e as bolas podem bater umas nas outras. O mapa é a **Órbita do Golfinho**: 15 buracos (par 45) em pistas que flutuam no espaço, entre asteroides, planetas e estações. Quem cai da pista se perde no espaço.
 
 É um arquivo só (`index.html`), sem servidor próprio: a conexão entre os jogadores é direta (WebRTC, via PeerJS), e quem cria a sala é o anfitrião. Se o anfitrião cair no meio da partida, outro jogador assume sozinho.
 
 ## Como jogar
 
-- **Tacada:** segure o botão esquerdo do mouse e puxe para trás. Quanto mais puxar, mais forte; solte para tacar. Também dá para segurar `Espaço` e soltar na hora certa. A barra tem 4 partes e a força é proporcional (metade da barra, metade da distância); o anel no chão mostra até onde a bola iria numa pista reta. No menu, **Mouse** ajusta o quanto precisa puxar.
+- **Tacada:** segure o botão esquerdo do mouse e puxe para trás. Quanto mais puxar, mais forte; solte para tacar. Também dá para segurar `Espaço` e soltar na hora certa. A barra tem 4 partes e a força é proporcional (metade da barra, metade da distância); a marquinha rosa mostra a força da tacada anterior. No menu, **Mouse** ajusta o quanto precisa puxar.
 - **Com a bola andando:** clique ou `Espaço` pula (se a sala deixar) e `F` segurado é o freio de mão.
+- **Mochila a jato:** passe por dentro de um anel azul (buracos 1, 3, 5, 7 e 15) para ganhar a mochila. Com a bola andando, segure `Espaço` ou o botão do mouse para subir. O combustível dura uns 5 segundos e só empurra para cima: dá para pular paredes, salvar uma bola que caiu da pista ou tentar atalhos.
 - **Mira:** a tacada vai para onde a câmera olha. Gire com o botão direito arrastando ou com `A`/`D` (setas também). `W`/`S` sobem e descem a câmera, e a rodinha aproxima.
 - `Esc` cancela a tacada · `R` volta a bola para onde estava (+1 tacada) · `Tab` mostra o placar · `1` a `6` mandam recados · `Q`/`E` trocam quem você assiste depois de acertar.
 - No celular, um dedo gira a câmera e o botão redondo dá a tacada (segure e puxe).
 
 ## Regras
 
-- Limite de 10 tacadas por buraco. Quem não acerta fica com as tacadas que tinha + 2 (no máximo 12).
-- Cada buraco tem 2 min 30 s; depois que alguém acerta, quem falta tem no máximo mais 1 minuto.
+- Limite de 12 tacadas por buraco. Quem não acerta fica com as tacadas que tinha + 2 (no máximo 14).
+- Cada buraco tem 2 minutos (se acabar, + 2 tacadas); depois que alguém acerta, quem falta tem no máximo mais 1 minuto.
 - Água ou fora da pista: a bola volta para onde estava e soma 1 tacada.
 - Quem tiver menos tacadas no total ganha.
 
