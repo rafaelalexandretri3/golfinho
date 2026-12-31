@@ -4,7 +4,7 @@ Minigolfe 3D no navegador para jogar com os amigos: todos jogam o **mesmo buraco
 
 - **Praia do Golfinho** (o principal): pistas numa ilha de areia cercada de mar, com coqueiros, guarda-sóis, píer, farol, barquinhos e golfinhos pulando. Quem cai na água ou na areia volta para onde estava.
 - **Órbita do Golfinho**: pistas que flutuam no espaço, entre asteroides, planetas e estações, com anéis que dão a mochila a jato. Quem cai da pista se perde no espaço.
-- **Casarão do Golfinho**: por dentro de uma casa viva numa noite de Halloween, um cômodo por buraco (hall, cozinha, sala de jantar, salão de baile, banheiro, escadaria em caracol, lareira, porão…). Tem portas que engolem a bola e a cospem por um alçapão, grades que sopram a bola para cima, tapetes que puxam, redemoinhos, fantasmas que dançam e teclas de piano que sobem e descem. Quase todo cômodo tem um atalho para hole-in-one, muitas vezes por fora da pista. No fim do buraco 15 a bola acerta o coração da casa e ela desmorona.
+- **Casarão do Golfinho**: uma trilha numa noite de Halloween que começa no quintal de uma casa viva (portão, cemitério com lápides que sobem e descem, riacho e varanda) e entra pela porta da frente. Lá dentro, cada buraco é um cômodo fechado e a pista é feita do que tem nele: as mesas redondas da sala de jantar, a bancada e o fogão da cozinha, o taco do salão de baile, a cornija da lareira, a passadeira da escadaria em caracol, a banheira do banheiro, as tábuas do sótão, a terra do porão. Tem portas que engolem a bola e a cospem por um alçapão, grades e bocas de fogo que sopram a bola para cima, tapetes que puxam, redemoinhos e fantasmas que dançam. Quase todo buraco tem um atalho para hole-in-one, muitas vezes por fora da pista. No fim do buraco 15 a bola acerta o coração da casa e ela desmorona.
 
 É um arquivo só (`index.html`), sem servidor próprio: a conexão entre os jogadores é direta (WebRTC, via PeerJS), e quem cria a sala é o anfitrião. Se o anfitrião cair no meio da partida, outro jogador assume sozinho.
 
@@ -21,7 +21,7 @@ Minigolfe 3D no navegador para jogar com os amigos: todos jogam o **mesmo buraco
 
 - Limite de 12 tacadas por buraco. Quem não acerta fica com as tacadas que tinha + 2 (no máximo 14).
 - Cada buraco tem 2 minutos (se acabar, + 2 tacadas); depois que alguém acerta, quem falta tem no máximo mais 1 minuto.
-- Água ou fora da pista (o mar e a areia da Praia, um buraco negro ou o vazio da Órbita, o assoalho podre ou o escuro do Casarão): a bola volta para onde estava e soma 1 tacada.
+- Água ou fora da pista (o mar e a areia da Praia, um buraco negro ou o vazio da Órbita, o riacho, o mato, o assoalho podre ou o escuro do Casarão): a bola volta para onde estava e soma 1 tacada.
 - A bola cai no buraco como num buraco de verdade: pelo centro entra até bem rápida, de raspão só devagar; um pouco rápida demais, ela pega na borda e desvia.
 - Quem tiver menos tacadas no total ganha. O placar (`Tab`) e a lista do lado mostram 1º, 2º, 3º… e trocam de ordem conforme as tacadas. O placar e o painel do jogo mudam de visual com o mapa (praia, espaço ou Halloween).
 
