@@ -1089,10 +1089,11 @@ const HOLE_DEFS_CASA = [
     B.poly([[-5, -12], [5, -12], [5, 2.5], [-5, 2.5]], {gaps: [[3, 0.55, 0.55 / 14.5], [2, 0.9, (5 - 0.5) / 10]]});
     B.rect(-6.2, 1.4, -5, 2.5); B.rim([[-5, 1.4], [-6.2, 1.4], [-6.2, 2.5], [-5, 2.5]]);
     B.zone('puff', 'c', {x: -5.6, z: 1.95, r: 0.42, per: 2.0, on: 0.7, v: 16, lift: 1, dx: 0.7, dz: 0.71, keep: 0.7, hmin: 5, hmax: 12});
-    const my = (x, z) => cy(x) - 0.2 * (z - 2.5) / 2.8; // a cornija cai para trás: a bola corre para a chaminé e o espelho a devolve para o buraco
-    B.rect(-6.2, 2.5, 6.2, 5.3, {div: 8, divz: 3, fy: my});
+    const my0 = (x, z) => cy(x) - 0.2 * (z - 2.5) / 2.8; // a cornija cai para trás: a bola corre para a chaminé e o espelho a devolve para o buraco
+    const CX = 5.6, CZ = 4.0, CY = my0(CX, CZ), my = (x, z) => { const d = Math.hypot(x - CX, z - CZ), u = clamp((d - 0.45) / 0.55, 0, 1); return CY + (my0(x, z) - CY) * u * u * (3 - 2 * u); }; // em volta do buraco o piso fica nivelado: a bola para e o buraco não é cortado pela rampa
+    B.rect(-6.2, 2.5, 6.2, 5.3, {div: 40, divz: 14, fy: my});
     for (let i = 0; i < 8; i++) { const xa = -6.2 + 12.4 * i / 8, xb = -6.2 + 12.4 * (i + 1) / 8; B.quad('solid', [xa, 0, 2.5], [xb, 0, 2.5], [xb, cy(xb), 2.5], [xa, cy(xa), 2.5], COL.fascia, MAT.WALL); }
-    B.rim([[-0.4, 2.5, cy(-0.4)], [-6.2, 2.5, cy(-6.2)], [-6.2, 5.3, my(-6.2, 5.3)], [4.9, 5.3, my(4.9, 5.3)], [6.2, 4.0, my(6.2, 4.0)], [6.2, 2.5, cy(6.2)], [1.4, 2.5, cy(1.4)]]);
+    B.rim([[-0.4, 2.5, cy(-0.4)], [-6.2, 2.5, cy(-6.2)], [-6.2, 5.3, my(-6.2, 5.3)], ...Array.from({length: 9}, (_, i) => { const x = 4.9 + 1.3 * i / 8, z = 5.3 - 1.3 * i / 8; return [x, z, my(x, z)]; }), ...Array.from({length: 6}, (_, i) => { const z = 4.0 - 1.5 * (i + 1) / 6; return [6.2, z, my(6.2, z)]; }), [1.4, 2.5, cy(1.4)]]);
     B.path([[0.5, -1.2, 0], [0.5, 2.6, cy(0.5)]], 1.8, {endSkirt: false});
     B.block(4.35, 3.4, 0.35, 1.8, cy(4.35) - 0.2, 0.65, {cs: COL.wallSide, ct: COL.wallTop});
     B.tee(0, -11); B.cup(5.6, 4.0, my(5.6, 4.0)); B.route([[0, -11, 0], [0.5, -1.2, 0], [0.5, 2.6, cy(0.5)], [0.5, 3.8, my(0.5, 3.8)], [4.6, 4.7, my(4.6, 4.7)], [5.6, 4.0, my(5.6, 4.0)]]);
@@ -4501,7 +4502,13 @@ function animateHouse(t, holeT, holeIdx) {
     if (B.k === 'floor') B.mat.emissive.setRGB(0.5 * bt * (zoneOn(B.q, tt) ? 1 : 0.3), 0.02 * bt, 0.04 * bt);
     else { const on = zoneOn(B.q, tt); B.ring.material.opacity = on ? 0.75 : 0.18 + 0.1 * bt; B.ring.scale.setScalar(on ? 1.05 : 0.7 + 0.15 * bt); B.core.scale.setScalar(1 + bt * 0.5); } }
   for (const p of HS.puffs) { const tt = p.hi === holeIdx ? holeT : t, on = zoneOn(p.q, tt); p.gl.material.opacity = on ? 0.42 + Math.sin(t * 30) * 0.08 : 0.06 + 0.04 * Math.sin(t * 3); p.gl.scale.y = on ? 1 : 0.4; }
-  for (const F of HS.fades) { const d = Math.hypot(cam.x - F.x, cam.z - F.z), op = clamp((d - 1.2) / 2.2, 0.12, 1); F.o.traverse(m => { if (m.isMesh) { m.material.opacity = op; m.material.depthWrite = op > 0.99; } }); }
+  if (HS.fades.length) { // peça alta entre a câmera e a bola fica quase transparente (e volta devagar quando sai da frente)
+    const on = SEE.on.value > 0.5, bl = SEE.ball.value, L = cam.distanceTo(bl), k = L > 0.4 ? 1 - 0.3 / L : 0;
+    const a = HS._fa || (HS._fa = new THREE.Vector3()), b = HS._fb || (HS._fb = new THREE.Vector3());
+    for (const F of HS.fades) { let hit = false;
+      if (on && F.o.visible) { a.copy(cam).applyMatrix4(F.inv); b.copy(cam).lerp(bl, k).applyMatrix4(F.inv); hit = F.boxes.some(B => segBox(a, b, B)); }
+      const op = F.op + ((hit ? 0.16 : 1) - F.op) * (hit ? 0.3 : 0.12); if (Math.abs(op - F.op) < 1e-3 && !hit && F.op === 1) continue;
+      F.op = Math.abs(1 - op) < 0.01 ? 1 : op; for (const m of F.mats) { m.opacity = F.op * m.userData.op0; m.depthWrite = F.op > 0.99; } } }
   if (HS.mouths) for (const m of HS.mouths) { const k = 1 + Math.sin(t * 3 + m.ph) * 0.06; m.g.scale.set(k, 1, k); }
   for (const B of HS.bats) { const a = t * B.w + B.ph; B.g.position.set(B.cx + Math.cos(a) * B.rad, B.y + Math.sin(t * 1.7 + B.ph) * 0.8, B.cz + Math.sin(a) * B.rad); B.g.rotation.y = -a + (B.w > 0 ? 0 : PI); const f = Math.sin(t * 16 + B.ph) * 0.8; B.wings[0].rotation.z = f; B.wings[1].rotation.z = -f; }
   if (HS.moteMat) { HS.moteMat.uniforms.t.value = t; HS.moteMat.uniforms.scale.value = V.renderer.domElement.height / 2 / Math.tan(V.cam.fov * PI / 360); }
@@ -4589,8 +4596,9 @@ function casaProps(H, E) {
   const white = lam('#f4f1ea'), brick = lam('#7a3424'), glow = new THREE.MeshBasicMaterial({color: '#ff8a2a'}), dark = new THREE.MeshBasicMaterial({color: '#07040a'});
   const flat = (geo, mat, x, y, z, ry = 0) => { geo.rotateX(-PI / 2); const m = mk(geo, mat, x, y, z, false); m.rotation.y = ry; m.receiveShadow = true; E.add(m); return m; };
   const decal = (o = {}) => toonMat(Object.assign({polygonOffset: true, polygonOffsetFactor: -3}, o));
+  const OCC = new Set(['doorFrame', 'mirror', 'wardrobe', 'crypt', 'boiler', 'fireplace', 'stove', 'gatePost']); // peças altas que podem ficar entre a câmera e a bola
   for (const p of H.props) {
-    const k = p.k;
+    const k = p.k, n0 = E.children.length;
     if (k === 'gateLeaf') { // a folha de ferro entreaberta do portão (a tabela de 45°)
       const [a, b] = p.pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = new THREE.Group(); at(g, (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]) - PI / 2);
       for (let i = 0; i <= Math.floor(L / 0.28); i++) { const x = -L / 2 + i * 0.28; g.add(mk(new THREE.CylinderGeometry(0.035, 0.035, 1.9, 5), iron, x, 0.95, 0)); g.add(mk(new THREE.ConeGeometry(0.07, 0.2, 4), iron, x, 1.98, 0)); }
@@ -4628,8 +4636,8 @@ function casaProps(H, E) {
       const [x0, z0, y0] = P[0], tip = mk(new THREE.CylinderGeometry(p.w * 0.38, p.w * 0.38, 0.02, 18, 1, false, 0, PI), tg, x0, y0 + 0.012, z0, false); tip.rotation.y = PI / 2 + P[0][3]; E.add(tip);
     } else if (k === 'wardrobe') { // o armário que protege o portal: a bola tem que ir por tabela
       const m = makeWardrobe(H.num); const bb = new THREE.Box3().setFromObject(m), sx = p.w / Math.max(0.1, bb.max.x - bb.min.x), sz = p.d / Math.max(0.1, bb.max.z - bb.min.z); m.scale.set(sx, 1, sz); at(m, p.x, -0.02, p.z, PI); if (m.userData.blink) HS.blinks.push({o: m.userData.blink, ph: r() * 10});
-    } else if (k === 'doorFrame') { const g = new THREE.Group(); at(g, p.x, 0, p.z, p.ry);
-      g.add(mk(new THREE.PlaneGeometry(2.2, 3.0), dark, 0, 1.5, -0.4, false)); for (const sx of [-1, 1]) g.add(mk(new THREE.BoxGeometry(0.25, 3.1, 0.3), wood, sx * 1.15, 1.55, 0)); g.add(mk(new THREE.BoxGeometry(2.7, 0.3, 0.34), wood, 0, 3.1, 0)); g.add(mk(new THREE.SphereGeometry(0.14, 10, 8), gold, 0, 3.35, 0.1));
+    } else if (k === 'doorFrame') { const g = new THREE.Group(); at(g, p.x, 0, p.z, p.ry); // só o batente: a bola passa por ele, então nada de breu tampando a passagem
+      for (const sx of [-1, 1]) g.add(mk(new THREE.BoxGeometry(0.25, 3.1, 0.3), wood, sx * 1.15, 1.55, 0)); g.add(mk(new THREE.BoxGeometry(2.7, 0.3, 0.34), wood, 0, 3.1, 0)); g.add(mk(new THREE.SphereGeometry(0.14, 10, 8), gold, 0, 3.35, 0.1));
     } else if (k === 'table') { // mesa redonda de mogno: a borda inclinada é o velódromo; pernas torneadas e cadeiras em volta
       const g = new THREE.Group(); at(g, p.x, 0, p.z); const tr = mk(new THREE.TorusGeometry(p.r + 0.08, 0.12, 8, 48), wood2, 0, 0.42, 0); tr.rotation.x = PI / 2; g.add(tr);
       g.add(mk(new THREE.CylinderGeometry(p.r + 0.15, p.r + 0.1, 0.22, 40, 1, true), wood, 0, -0.1, 0, false));
@@ -4668,7 +4676,7 @@ function casaProps(H, E) {
       for (const dx of [1.6, 4.0, 8.4]) { const x = x0 + dx, y = my(x) + 0.24; E.add(mk(new THREE.BoxGeometry(0.4, 0.06, 0.3), stone2, x, y, zb + 0.4, false)); const c = makeCandle(1.1); c.position.set(x, y + 0.03, zb + 0.4); E.add(c); HS.flames.push(...c.userData.flames); }
       const ck = makeClock(2); ck.scale.setScalar(0.42); ck.position.set(x0 + 6.0, my(x0 + 6.0) + 0.27, zb + 0.4); E.add(ck); HS.clocks.push(ck.userData);
     } else if (k === 'mirror') { // o espelho dourado no canto da cornija (a tabela que vira a bola para o buraco)
-      const [a, b] = p.pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = new THREE.Group(); at(g, (a[0] + b[0]) / 2, a[2] + 0.22, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]) - PI / 2);
+      const [a, b] = p.pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = new THREE.Group(); at(g, (a[0] + b[0]) / 2, a[2] + 0.22, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]) + PI / 2); // o vidro olha para a pista e a moldura fica atrás da borda
       g.add(mk(new THREE.BoxGeometry(L + 0.2, 1.9, 0.12), gold, 0, 0.95, -0.12)); g.add(mk(new THREE.PlaneGeometry(L - 0.1, 1.6), lam('#8a9ab8', {emissive: '#1a2234'}), 0, 0.95, -0.05, false));
       g.add(mk(new THREE.SphereGeometry(0.12, 8, 6), gold, 0, 1.95, -0.12));
     } else if (k === 'banister') { // o corrimão da escadaria em cima da balaustrada de fora
@@ -4725,7 +4733,25 @@ function casaProps(H, E) {
       for (let i = 0; i < 18; i++) { const a = i / 18 * 2 * PI; if (Math.abs(Math.atan2(Math.sin(a + PI / 2), Math.cos(a + PI / 2))) < 0.4 || Math.abs(Math.atan2(Math.sin(a - PI), Math.cos(a - PI))) < 0.4) continue; const t = mk(new THREE.ConeGeometry(0.12, 0.6, 5), lam('#e8dcc0'), Math.sin(a) * (p.r + 0.25), 0.3, Math.cos(a) * (p.r + 0.25)); t.rotation.z = Math.sin(a) * 0.3; t.rotation.x = -Math.cos(a) * 0.3; g.add(t); }
       g.add(mk(new THREE.CylinderGeometry(p.r + 0.15, p.r - 0.4, 1.6, 32, 1, true), lam('#6a0a1c', {emissive: '#2a0008', side: THREE.DoubleSide}), 0, -0.8, 0, false));
     }
+    if (OCC.has(k)) for (const o of E.children.slice(n0)) casaOccluder(o);
   }
+}
+// peça alta que pode tampar a bola: ganha materiais próprios (os da paleta são compartilhados) e uma caixa
+// no próprio eixo dela; animateHouse a deixa quase transparente enquanto ficar entre a câmera e a bola
+function casaOccluder(o) {
+  o.updateMatrixWorld(true); const inv = o.matrixWorld.clone().invert(), boxes = [], M = new THREE.Matrix4(), mats = [];
+  o.traverse(m => { if (!m.isMesh) return; m.geometry.computeBoundingBox(); boxes.push(m.geometry.boundingBox.clone().applyMatrix4(M.multiplyMatrices(inv, m.matrixWorld)).expandByScalar(0.08)); // uma caixa por pedaço: olhar pelo vão da porta não apaga o batente
+    const c = m.material.clone(); if (m.material.customProgramCacheKey && m.material.customProgramCacheKey() === 'see') seeThrough(c); c.userData.op0 = c.transparent ? c.opacity : 1; c.transparent = true; m.material = c; mats.push(c); });
+  if (boxes.length) V.house.fades.push({o, inv, boxes, mats, op: 1});
+}
+// o segmento a→b (já no eixo da peça) cruza a caixa?
+function segBox(a, b, B) {
+  let t0 = 0, t1 = 1;
+  for (const ax of ['x', 'y', 'z']) { const d = b[ax] - a[ax];
+    if (Math.abs(d) < 1e-9) { if (a[ax] < B.min[ax] || a[ax] > B.max[ax]) return false; continue; }
+    let u = (B.min[ax] - a[ax]) / d, v = (B.max[ax] - a[ax]) / d; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false; }
+  return true;
 }
 
 // o chão dos buracos que pedem um visual próprio: lodo verde, bolhas, pulso do núcleo, chão de carne que pulsa
